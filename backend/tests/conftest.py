@@ -14,6 +14,7 @@ os.environ["UPLOAD_DIR"] = "./test_data/uploads"
 os.environ["VECTOR_STORE_DIR"] = "./test_data/vector_store"
 os.environ["SCANNED_NOTES_DIR"] = "./test_data/scanned_notes"
 os.environ["REPORT_DIR"] = "./test_data/generated_reports"
+os.environ["TESTING"] = "1"
 
 
 @pytest.fixture(scope="session")
@@ -71,8 +72,11 @@ def client(db_session):
 def test_user(db_session):
     """Create a test user."""
     from app.core.security import get_password_hash
+    from app.database.models import User
+    import uuid
+    unique_email = f"test_{uuid.uuid4().hex[:8]}@example.com"
     user = User(
-        email="test@example.com",
+        email=unique_email,
         hashed_password=get_password_hash("testpassword123"),
         full_name="Test User"
     )
@@ -86,7 +90,7 @@ def test_user(db_session):
 def auth_headers(client, test_user):
     """Get authentication headers for test user."""
     response = client.post("/api/v1/auth/login", json={
-        "email": "test@example.com",
+        "email": test_user.email,
         "password": "testpassword123"
     })
     assert response.status_code == 200

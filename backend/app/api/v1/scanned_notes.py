@@ -11,7 +11,7 @@ from app.schemas.users import ScannedNoteResponse, ScannedNoteUpdate
 from app.services import ocr_service, embedding_service, get_user_vector_store, chunk_text
 from app.utils.file_validation import validate_image_file, generate_unique_filename
 
-router = APIRouter(prefix="/scanned-notes", tags=["Scanned Notes"])
+router = APIRouter(tags=["Scanned Notes"])
 logger = logging.getLogger("researchmind.api.scanned_notes")
 
 
@@ -95,11 +95,12 @@ def index_scanned_note_text(scanned_note: ScannedNote, text: str, db: Session):
         embeddings = embedding_service.generate_embeddings(chunk_texts)
         
         # Add to vector store
+        # Use a prefixed ID to avoid collision with PDF documents
         vector_store = get_user_vector_store(scanned_note.user_id)
         metadata_list = []
         for chunk_data in chunks_data:
             metadata_list.append({
-                "document_id": scanned_note.id,
+                "document_id": f"sn_{scanned_note.id}",  # Prefix to avoid collision
                 "document_name": f"Scanned Note: {os.path.basename(scanned_note.image_path)}",
                 "chunk_index": chunk_data["chunk_index"],
                 "page_number": chunk_data["page_number"],
@@ -169,10 +170,14 @@ def update_scanned_note(
     db.refresh(note)
     
     # Re-index if text changed significantly
-    if update_data.extracted_text != old_text and len(update_data.extracted_text.strip()) > 50:
-        # Remove old vectors (would need document_id tracking)
-        # For now, add new vectors
-        index_scanned_note_text(note, update_data.extracted_text, db)
+    if update_data.extracted_text != old_text:
+        # Remove old vectors from vector store (use prefixed ID)
+        vector_store = get_user_vector_store(current_user.id)
+        vector_store.delete_document_vectors(f"sn_{note_id}")
+        
+        # Add new vectors if text is substantial
+        if len(update_data.extracted_text.strip()) > 50:
+            index_scanned_note_text(note, update_data.extracted_text, db)
     
     return note
 
@@ -196,9 +201,9 @@ def delete_scanned_note(
     if os.path.exists(note.image_path):
         os.remove(note.image_path)
     
-    # Delete from vector store
+    # Delete from vector store (use prefixed ID)
     vector_store = get_user_vector_store(current_user.id)
-    vector_store.delete_document_vectors(note_id)
+    vector_store.delete_document_vectors(f"sn_{note_id}")
     
     db.delete(note)
     db.commit()

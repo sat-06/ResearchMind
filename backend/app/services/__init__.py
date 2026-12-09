@@ -67,6 +67,7 @@ from app.services.report_generator import (
     generate_and_save_report
 )
 from app.services.ocr_service import ocr_service, OCRService
+from app.services.analysis import analyze_documents
 
 __all__ = [
     # PDF
@@ -114,5 +115,7 @@ __all__ = [
     "generate_and_save_report",
     # OCR
     "ocr_service",
-    "OCRService"
+    "OCRService",
+    # Analysis
+    "analyze_documents"
 ]

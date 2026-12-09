@@ -1,13 +1,15 @@
 import pytest
 import io
 from fastapi.testclient import TestClient
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 
-@patch("app.services.report_generator.gemini_service.generate_structured_response")
-def test_generate_report(mock_gemini, client: TestClient, auth_headers: dict):
-    """Test generating a research report."""
-    mock_gemini.return_value = """# Research Report
+@pytest.fixture
+def mock_gemini():
+    """Create a mock gemini service."""
+    mock = MagicMock()
+    mock.generate_response = MagicMock(return_value="Test response")
+    mock.generate_structured_response = MagicMock(return_value="""# Research Report
 
 ## Executive Summary
 This report analyzes test papers.
@@ -25,13 +27,30 @@ Testing is important.
 More testing needed.
 
 ## References
-1. Test Paper"""
+1. Test Paper""")
+    return mock
 
-    # Create a document
-    pdf_content = b"%PDF-1.4 minimal pdf"
-    files = {"file": ("test.pdf", io.BytesIO(pdf_content), "application/pdf")}
-    upload_resp = client.post("/api/v1/documents/upload", files=files, headers=auth_headers)
-    doc_id = upload_resp.json()["id"]
+
+@patch("app.services.report_generator._get_gemini_service")
+def test_generate_report(mock_get_gemini, client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
+    """Test generating a research report."""
+    # Create a test document
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    doc_id = document.id
+    
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post("/api/v1/reports/generate", headers=auth_headers, json={
         "title": "Test Report",
@@ -49,15 +68,25 @@ More testing needed.
     assert "file_path" in data
 
 
-@patch("app.services.report_generator.gemini_service.generate_structured_response")
-def test_generate_report_docx(mock_gemini, client: TestClient, auth_headers: dict):
+@patch("app.services.report_generator._get_gemini_service")
+def test_generate_report_docx(mock_get_gemini, client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
     """Test generating a DOCX report."""
-    mock_gemini.return_value = "Test report content"
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    doc_id = document.id
     
-    pdf_content = b"%PDF-1.4 minimal pdf"
-    files = {"file": ("test.pdf", io.BytesIO(pdf_content), "application/pdf")}
-    upload_resp = client.post("/api/v1/documents/upload", files=files, headers=auth_headers)
-    doc_id = upload_resp.json()["id"]
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post("/api/v1/reports/generate", headers=auth_headers, json={
         "title": "Test Report DOCX",
@@ -78,15 +107,25 @@ def test_list_reports(client: TestClient, auth_headers: dict):
     assert isinstance(data, list)
 
 
-def test_get_report(client: TestClient, auth_headers: dict):
+def test_get_report(client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
     """Test getting report details."""
-    with patch("app.services.report_generator.gemini_service.generate_structured_response") as mock_gemini:
-        mock_gemini.return_value = "Test report"
-        pdf_content = b"%PDF-1.4 minimal pdf"
-        files = {"file": ("test.pdf", io.BytesIO(pdf_content), "application/pdf")}
-        upload_resp = client.post("/api/v1/documents/upload", files=files, headers=auth_headers)
-        doc_id = upload_resp.json()["id"]
-        
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    doc_id = document.id
+    
+    with patch("app.services.report_generator._get_gemini_service") as mock_get_gemini:
+        mock_get_gemini.return_value = mock_gemini
         gen_resp = client.post("/api/v1/reports/generate", headers=auth_headers, json={
             "title": "Test Report",
             "document_ids": [doc_id],

@@ -115,26 +115,65 @@ class VectorStore:
         """
         Delete all vectors belonging to a document.
         Note: FAISS doesn't support efficient deletion, so we rebuild the index.
+        This implementation preserves embeddings for remaining documents by
+        extracting them from the existing index before rebuilding.
         """
-        # Filter metadata
-        new_metadata = [m for m in self.metadata if m.get("document_id") != document_id]
-        deleted_count = len(self.metadata) - len(new_metadata)
+        # Filter metadata - find vectors to keep
+        vectors_to_keep = []
+        deleted_count = 0
+        
+        for i, meta in enumerate(self.metadata):
+            if meta.get("document_id") != document_id:
+                vectors_to_keep.append((i, meta))
+            else:
+                deleted_count += 1
         
         if deleted_count == 0:
             return 0
         
-        # Rebuild index
-        self._create_new_index()
+        if not vectors_to_keep:
+            # All vectors deleted, create empty index
+            self._create_new_index()
+            self._save()
+            return deleted_count
         
-        if new_metadata:
-            # Re-add remaining vectors
-            # We need to regenerate embeddings - this is a limitation
-            # For now, we just keep metadata; embeddings would need regeneration
-            logger.warning(f"Deleted {deleted_count} vectors for document {document_id}. Index rebuilt (embeddings need regeneration).")
+        # Extract embeddings for vectors to keep from the existing index
+        try:
+            # Reconstruct embeddings from FAISS index
+            kept_embeddings = []
+            new_metadata = []
+            
+            for old_idx, meta in vectors_to_keep:
+                # Get the vector from FAISS index
+                vector = self.index.reconstruct(old_idx)
+                kept_embeddings.append(vector)
+                # Update vector_id to be sequential
+                meta["vector_id"] = len(new_metadata)
+                new_metadata.append(meta)
+            
+            if kept_embeddings:
+                kept_embeddings = np.array(kept_embeddings, dtype=np.float32)
+            else:
+                kept_embeddings = np.array([], dtype=np.float32).reshape(0, self.dimension)
+            
+            # Create new index and add kept vectors
+            self._create_new_index()
+            if kept_embeddings.size > 0:
+                self.index.add(kept_embeddings)
             self.metadata = new_metadata
             self._save()
-        
-        return deleted_count
+            
+            logger.info(f"Deleted {deleted_count} vectors for document {document_id}. "
+                       f"Preserved {len(new_metadata)} vectors. New total: {self.index.ntotal}")
+            return deleted_count
+            
+        except Exception as e:
+            logger.error(f"Failed to rebuild index after deletion: {e}")
+            # Fallback: create empty index (will need re-embedding)
+            self._create_new_index()
+            self.metadata = []
+            self._save()
+            return deleted_count
     
     def get_document_vector_ids(self, document_id: int) -> List[int]:
         """Get vector IDs for a document."""

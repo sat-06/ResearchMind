@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+from datetime import datetime
 
 
 class UserRegister(BaseModel):
@@ -27,7 +28,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     full_name: Optional[str]
     is_active: bool
-    created_at: str
+    created_at: datetime
 
     class Config:
         from_attributes = True

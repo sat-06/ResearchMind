@@ -1,6 +1,6 @@
 import re
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 
 logger = logging.getLogger("researchmind.text_cleaning")
 
@@ -8,6 +8,7 @@ logger = logging.getLogger("researchmind.text_cleaning")
 def clean_text(text: str) -> str:
     """
     Clean and normalize extracted text.
+    Preserves Unicode characters while removing problematic ones.
     """
     if not text:
         return ""
@@ -18,8 +19,10 @@ def clean_text(text: str) -> str:
     # Remove zero-width characters
     text = text.replace('\u200b', '').replace('\ufeff', '')
     
-    # Normalize unicode
-    text = text.encode('ascii', 'ignore').decode('ascii')
+    # Normalize unicode using NFKC (compatibility decomposition then composition)
+    # This preserves meaningful Unicode while normalizing equivalent sequences
+    import unicodedata
+    text = unicodedata.normalize('NFKC', text)
     
     # Remove excessive newlines
     text = re.sub(r'\n{3,}', '\n\n', text)

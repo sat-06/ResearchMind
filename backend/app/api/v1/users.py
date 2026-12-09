@@ -4,7 +4,7 @@ from app.core.dependencies import get_db, get_current_user
 from app.database.models import User, Document, Conversation, Summary, ScannedNote, Report
 from app.schemas.users import UserProfileResponse
 
-router = APIRouter(prefix="/users", tags=["User Profile"])
+router = APIRouter(tags=["User Profile"])
 
 
 @router.get("/profile", response_model=UserProfileResponse)

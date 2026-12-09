@@ -5,7 +5,7 @@ from app.database.models import User, Document, Summary
 from app.schemas.chat import SummaryResponse
 from app.services import generate_summary, get_existing_summary
 
-router = APIRouter(prefix="/summaries", tags=["Summarization"])
+router = APIRouter(tags=["Summarization"])
 
 
 @router.post("/{document_id}", response_model=SummaryResponse, status_code=status.HTTP_201_CREATED)

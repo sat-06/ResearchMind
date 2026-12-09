@@ -1,12 +1,15 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.core.dependencies import get_db, get_current_user
-from app.database.models import User, Conversation, Message
+from app.database.models import User, Conversation, Message, Document
 from app.schemas.research import ResearchQuery, ResearchResponse, ConversationCreate, ConversationResponse, ConversationDetailResponse, MessageResponse
+from app.schemas.chat import AnalysisRequest, AnalysisResponse
 from app.services import answer_research_question, create_or_get_conversation, save_message
+from app.services.analysis import analyze_documents
 
-router = APIRouter(prefix="/research", tags=["Research Chat"])
+router = APIRouter(tags=["Research Chat"])
 logger = logging.getLogger("researchmind.api.research")
 
 
@@ -19,9 +22,6 @@ def ask_research_question(
     """Ask a research question about uploaded documents."""
     # Validate document ownership if document_ids provided
     if query.document_ids:
-        docs = db.query(Conversation).filter(Conversation.id.in_(query.document_ids)).count()
-        # Actually check documents
-        from app.database.models import Document
         owned_docs = db.query(Document).filter(
             Document.id.in_(query.document_ids),
             Document.user_id == current_user.id
@@ -147,3 +147,41 @@ def delete_conversation(
     db.delete(conversation)
     db.commit()
     return None
+
+
+@router.post("/analyze", response_model=AnalysisResponse)
+def analyze_papers(
+    request: AnalysisRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Analyze research papers for themes, methodologies, findings, limitations, and gaps."""
+    # Verify ownership of all documents
+    documents = db.query(Document).filter(
+        Document.id.in_(request.document_ids),
+        Document.user_id == current_user.id
+    ).all()
+    
+    if len(documents) != len(request.document_ids):
+        raise HTTPException(status_code=403, detail="Access denied to one or more documents")
+    
+    # Check all documents are processed
+    for doc in documents:
+        if doc.status.value != "completed":
+            raise HTTPException(status_code=400, detail=f"Document '{doc.filename}' not fully processed")
+    
+    # Perform analysis
+    try:
+        result = analyze_documents(db, current_user.id, request.document_ids, request.focus)
+        
+        return AnalysisResponse(
+            document_ids=result["document_ids"],
+            themes=[s["analysis"] for s in result["analysis"] if s["category"].lower().find("theme") >= 0],
+            methodologies=[s["analysis"] for s in result["analysis"] if s["category"].lower().find("methodolog") >= 0],
+            findings=[s["analysis"] for s in result["analysis"] if s["category"].lower().find("finding") >= 0],
+            limitations=[s["analysis"] for s in result["analysis"] if s["category"].lower().find("limitation") >= 0],
+            research_gaps=[s["analysis"] for s in result["analysis"] if s["category"].lower().find("gap") >= 0],
+            created_at=__import__('datetime').datetime.utcnow()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")

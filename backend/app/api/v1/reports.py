@@ -9,7 +9,7 @@ from app.database.models import User, Document, Report
 from app.schemas.users import ReportGenerateRequest, ReportResponse
 from app.services import generate_and_save_report
 
-router = APIRouter(prefix="/reports", tags=["Reports"])
+router = APIRouter(tags=["Reports"])
 
 
 @router.post("/generate", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)

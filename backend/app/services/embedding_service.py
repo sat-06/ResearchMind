@@ -1,5 +1,6 @@
 import logging
 import numpy as np
+import os
 from typing import List, Union, Optional
 from sentence_transformers import SentenceTransformer
 from app.core.config import settings
@@ -10,6 +11,7 @@ logger = logging.getLogger("researchmind.embeddings")
 class EmbeddingService:
     _instance: Optional['EmbeddingService'] = None
     _model: Optional[SentenceTransformer] = None
+    _dimension: Optional[int] = None
     
     def __new__(cls):
         if cls._instance is None:
@@ -17,7 +19,8 @@ class EmbeddingService:
         return cls._instance
     
     def __init__(self):
-        if self._model is None:
+        # Only load model if not in test mode
+        if not os.environ.get("TESTING") and self._model is None:
             self._load_model()
     
     def _load_model(self):
@@ -25,20 +28,26 @@ class EmbeddingService:
         try:
             logger.info(f"Loading embedding model: {settings.EMBEDDING_MODEL}")
             self._model = SentenceTransformer(settings.EMBEDDING_MODEL)
-            logger.info(f"Embedding model loaded successfully. Dimension: {self._model.get_sentence_embedding_dimension()}")
+            self._dimension = self._model.get_sentence_embedding_dimension()
+            logger.info(f"Embedding model loaded successfully. Dimension: {self._dimension}")
         except Exception as e:
             logger.error(f"Failed to load embedding model: {e}")
             raise
     
     @property
+    def dimension(self) -> int:
+        """Get embedding dimension (default for test mode)."""
+        if self._dimension is not None:
+            return self._dimension
+        # Default dimension for all-MiniLM-L6-v2
+        return 384
+    
+    @property
     def model(self) -> SentenceTransformer:
-        if self._model is None:
+        if self._model is None and not os.environ.get("TESTING"):
             self._load_model()
         return self._model
     
-    @property
-    def dimension(self) -> int:
-        return self.model.get_sentence_embedding_dimension()
     
     def generate_embeddings(self, texts: Union[str, List[str]], normalize: bool = True) -> np.ndarray:
         """

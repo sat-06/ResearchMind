@@ -220,11 +220,21 @@ def generate_and_save_report(
     filename = f"{safe_title}_{timestamp}.{format}"
     output_path = os.path.join(settings.REPORT_DIR, filename)
     
+    # Create a temporary report object for export (will be saved after export)
+    temp_report = Report(
+        user_id=user_id,
+        title=title,
+        file_path=output_path,
+        format=format,
+        content=content,
+        created_at=datetime.utcnow()
+    )
+    
     # Export
     if format == "pdf":
-        export_report_pdf(None, content, output_path)
+        export_report_pdf(temp_report, content, output_path)
     elif format == "docx":
-        export_report_docx(None, content, output_path)
+        export_report_docx(temp_report, content, output_path)
     else:
         raise ValueError(f"Unsupported format: {format}")
     

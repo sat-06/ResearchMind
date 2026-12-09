@@ -3,14 +3,39 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
 
 
-@patch("app.services.gemini_service.gemini_service.generate_response")
-@patch("app.services.retrieval.retrieve_relevant_chunks")
-def test_ask_question(mock_retrieve, mock_gemini, client: TestClient, auth_headers: dict):
+@pytest.fixture
+def mock_gemini():
+    """Create a mock gemini service."""
+    mock = MagicMock()
+    mock.generate_response = MagicMock(return_value="Based on the document, machine learning is a subset of AI.")
+    mock.generate_structured_response = MagicMock(return_value="Test structured response")
+    return mock
+
+
+@patch("app.services.research_service.retrieve_relevant_chunks")
+@patch("app.services.research_service._get_gemini_service")
+def test_ask_question(mock_get_gemini, mock_retrieve, client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
     """Test asking a research question."""
+    # Create a test document
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    document_id = document.id
+    
     # Mock retrieval
     mock_retrieve.return_value = [
         {
-            "document_id": 1,
+            "document_id": document_id,
             "document_name": "test.pdf",
             "page_number": 1,
             "chunk_index": 0,
@@ -19,12 +44,12 @@ def test_ask_question(mock_retrieve, mock_gemini, client: TestClient, auth_heade
         }
     ]
     
-    # Mock Gemini response
-    mock_gemini.return_value = "Based on the document, machine learning is a subset of AI."
+    # Mock Gemini service
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post("/api/v1/research/ask", headers=auth_headers, json={
         "question": "What is machine learning?",
-        "document_ids": [1]
+        "document_ids": [document_id]
     })
     
     assert response.status_code == 200
@@ -35,12 +60,12 @@ def test_ask_question(mock_retrieve, mock_gemini, client: TestClient, auth_heade
     assert len(data["sources"]) > 0
 
 
-@patch("app.services.gemini_service.gemini_service.generate_response")
-@patch("app.services.retrieval.retrieve_relevant_chunks")
-def test_ask_question_no_documents(mock_retrieve, mock_gemini, client: TestClient, auth_headers: dict):
+@patch("app.services.research_service.retrieve_relevant_chunks")
+@patch("app.services.research_service._get_gemini_service")
+def test_ask_question_no_documents(mock_get_gemini, mock_retrieve, client: TestClient, auth_headers: dict, mock_gemini):
     """Test asking question with no relevant documents."""
     mock_retrieve.return_value = []
-    mock_gemini.return_value = "I couldn't find relevant information in your documents."
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post("/api/v1/research/ask", headers=auth_headers, json={
         "question": "What is quantum computing?"
@@ -79,13 +104,29 @@ def test_create_conversation(client: TestClient, auth_headers: dict):
     assert "id" in data
 
 
-@patch("app.services.gemini_service.gemini_service.generate_response")
-@patch("app.services.retrieval.retrieve_relevant_chunks")
-def test_conversation_context(mock_retrieve, mock_gemini, client: TestClient, auth_headers: dict):
+@patch("app.services.research_service.retrieve_relevant_chunks")
+@patch("app.services.research_service._get_gemini_service")
+def test_conversation_context(mock_get_gemini, mock_retrieve, client: TestClient, auth_headers: dict, test_user, db_session):
     """Test conversation context is maintained."""
+    # Create a test document
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    document_id = document.id
+    
     mock_retrieve.return_value = [
         {
-            "document_id": 1,
+            "document_id": document_id,
             "document_name": "test.pdf",
             "page_number": 1,
             "chunk_index": 0,
@@ -93,23 +134,37 @@ def test_conversation_context(mock_retrieve, mock_gemini, client: TestClient, au
             "similarity_score": 0.9
         }
     ]
-    mock_gemini.return_value = "ML algorithms learn patterns from data."
+    
+    mock_gemini = MagicMock()
+    mock_gemini.generate_response.side_effect = [
+        "ML algorithms learn patterns from data.",
+        "Supervised learning uses labeled data."
+    ]
+    mock_gemini.generate_structured_response.return_value = "Test structured response"
+    
+    from app.services.research_service import _get_gemini_service as original_get_gemini
+    import app.services.research_service
+    app.services.research_service._get_gemini_service = lambda: mock_gemini
     
     # First question
     response1 = client.post("/api/v1/research/ask", headers=auth_headers, json={
-        "question": "What is machine learning?"
+        "question": "What is machine learning?",
+        "document_ids": [document_id]
     })
     assert response1.status_code == 200
     conv_id = response1.json()["conversation_id"]
     
     # Follow-up question
-    mock_gemini.return_value = "Supervised learning uses labeled data."
     response2 = client.post("/api/v1/research/ask", headers=auth_headers, json={
         "question": "What about supervised learning?",
-        "conversation_id": conv_id
+        "conversation_id": conv_id,
+        "document_ids": [document_id]
     })
     assert response2.status_code == 200
     assert response2.json()["conversation_id"] == conv_id
+    
+    # Restore
+    app.services.research_service._get_gemini_service = original_get_gemini
 
 
 def test_get_conversation_detail(client: TestClient, auth_headers: dict):

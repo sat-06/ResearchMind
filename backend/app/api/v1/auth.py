@@ -5,7 +5,7 @@ from app.core.security import verify_password, get_password_hash, create_access_
 from app.database.models import User
 from app.schemas.auth import UserRegister, UserLogin, Token, UserResponse, UserUpdate
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(tags=["Authentication"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

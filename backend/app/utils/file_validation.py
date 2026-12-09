@@ -1,5 +1,5 @@
 import os
-import magic
+import mimetypes
 from typing import Tuple, Set
 from app.core.config import settings
 
@@ -21,6 +21,9 @@ ALLOWED_IMAGE_MIME_TYPES: Set[str] = {
 ALLOWED_PDF_EXTENSIONS: Set[str] = {".pdf"}
 ALLOWED_IMAGE_EXTENSIONS: Set[str] = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".webp"}
 
+# PDF magic bytes signature
+PDF_MAGIC_BYTES = b'%PDF'
+
 
 def validate_file_extension(filename: str, allowed_extensions: Set[str]) -> Tuple[bool, str]:
     """Validate file extension."""
@@ -31,14 +34,48 @@ def validate_file_extension(filename: str, allowed_extensions: Set[str]) -> Tupl
 
 
 def validate_mime_type(file_path: str, allowed_mime_types: Set[str]) -> Tuple[bool, str]:
-    """Validate MIME type using python-magic."""
-    try:
-        mime_type = magic.from_file(file_path, mime=True)
-        if mime_type not in allowed_mime_types:
-            return False, f"File type '{mime_type}' not allowed. Allowed: {', '.join(allowed_mime_types)}"
+    """Validate MIME type using mimetypes (standard library) and file signatures."""
+    # First check with mimetypes (extension-based)
+    mime_type, _ = mimetypes.guess_type(file_path)
+    
+    # For PDFs, also check the file signature (magic bytes)
+    if mime_type in ALLOWED_PDF_MIME_TYPES or mime_type is None:
+        try:
+            with open(file_path, 'rb') as f:
+                header = f.read(4)
+                if header == PDF_MAGIC_BYTES:
+                    return True, ""
+        except Exception:
+            pass
+    
+    if mime_type and mime_type in allowed_mime_types:
         return True, ""
-    except Exception as e:
-        return False, f"Could not determine file type: {str(e)}"
+    
+    # If mimetypes fails, try to read file signature for images
+    if mime_type is None or mime_type not in allowed_mime_types:
+        try:
+            with open(file_path, 'rb') as f:
+                header = f.read(12)
+                # Check for common image signatures
+                if header.startswith(b'\xff\xd8\xff'):  # JPEG
+                    if "image/jpeg" in allowed_mime_types or "image/jpg" in allowed_mime_types:
+                        return True, ""
+                elif header.startswith(b'\x89PNG\r\n\x1a\n'):  # PNG
+                    if "image/png" in allowed_mime_types:
+                        return True, ""
+                elif header.startswith(b'II*\x00') or header.startswith(b'MM\x00*'):  # TIFF
+                    if "image/tiff" in allowed_mime_types:
+                        return True, ""
+                elif header.startswith(b'BM'):  # BMP
+                    if "image/bmp" in allowed_mime_types:
+                        return True, ""
+                elif header.startswith(b'RIFF') and b'WEBP' in header:  # WebP
+                    if "image/webp" in allowed_mime_types:
+                        return True, ""
+        except Exception:
+            pass
+    
+    return False, f"File type not allowed. Allowed: {', '.join(allowed_mime_types)}"
 
 
 def validate_file_size(file_path: str, max_size_mb: int = None) -> Tuple[bool, str]:

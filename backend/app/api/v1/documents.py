@@ -15,11 +15,12 @@ from app.services import (
     preprocess_document_text,
     chunk_pages,
     embedding_service,
-    get_user_vector_store
+    get_user_vector_store,
+    get_page_count
 )
 from app.utils.file_validation import validate_pdf_file as validate_pdf, generate_unique_filename
 
-router = APIRouter(prefix="/documents", tags=["Documents"])
+router = APIRouter(tags=["Documents"])
 logger = logging.getLogger("researchmind.api.documents")
 
 
@@ -179,7 +180,7 @@ def process_document(document: Document, db: Session):
     
     if not chunks_data:
         logger.warning(f"No chunks generated for document {document.id}")
-        return
+        raise ValueError("No content could be extracted from the PDF")
     
     # Generate embeddings
     chunk_texts = [c["content"] for c in chunks_data]

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
+import os
 
 from app.core.config import settings
 from app.core.logging import setup_logging, logger
@@ -17,13 +18,16 @@ async def lifespan(app: FastAPI):
     init_db()
     logger.info("Database initialized")
     
-    # Pre-load embedding model
-    try:
-        from app.services.embedding_service import embedding_service
-        _ = embedding_service.dimension
-        logger.info(f"Embedding model loaded: {settings.EMBEDDING_MODEL}")
-    except Exception as e:
-        logger.warning(f"Could not pre-load embedding model: {e}")
+    # Pre-load embedding model (skip during tests)
+    if not os.environ.get("TESTING"):
+        try:
+            from app.services.embedding_service import embedding_service
+            _ = embedding_service.dimension
+            logger.info(f"Embedding model loaded: {settings.EMBEDDING_MODEL}")
+        except Exception as e:
+            logger.warning(f"Could not pre-load embedding model: {e}")
+    else:
+        logger.info("Skipping embedding model load in test mode")
     
     yield
     

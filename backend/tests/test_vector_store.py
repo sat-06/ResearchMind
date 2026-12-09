@@ -94,7 +94,7 @@ def test_delete_document_vectors(clean_vector_store):
         
         deleted = store.delete_document_vectors(1)
         assert deleted == 2
-        assert store.index.ntotal == 0  # Index rebuilt
+        assert store.index.ntotal == 2  # 2 vectors remaining for document_id=2
         assert len(store.metadata) == 2
         assert all(m["document_id"] == 2 for m in store.metadata)
 

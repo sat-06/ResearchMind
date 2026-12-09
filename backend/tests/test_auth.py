@@ -55,12 +55,12 @@ def test_login_invalid_credentials(client: TestClient):
     assert response.status_code == 401
 
 
-def test_get_current_user(client: TestClient, auth_headers: dict):
+def test_get_current_user(client: TestClient, auth_headers: dict, test_user):
     """Test getting current user profile."""
     response = client.get("/api/v1/auth/me", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
-    assert data["email"] == "test@example.com"
+    assert data["email"] == test_user.email
     assert data["full_name"] == "Test User"
 
 

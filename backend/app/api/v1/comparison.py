@@ -7,7 +7,7 @@ from app.schemas.chat import ComparisonRequest, ComparisonResponse
 from app.services import compare_documents
 from datetime import datetime
 
-router = APIRouter(prefix="/comparison", tags=["Paper Comparison"])
+router = APIRouter(tags=["Paper Comparison"])
 
 
 @router.post("/", response_model=ComparisonResponse)

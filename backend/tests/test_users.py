@@ -2,12 +2,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 
-def test_get_user_profile(client: TestClient, auth_headers: dict):
+def test_get_user_profile(client: TestClient, auth_headers: dict, test_user):
     """Test getting user profile."""
     response = client.get("/api/v1/users/profile", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
-    assert data["email"] == "test@example.com"
+    assert data["email"] == test_user.email
     assert data["full_name"] == "Test User"
     assert "document_count" in data
     assert "conversation_count" in data

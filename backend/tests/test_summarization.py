@@ -4,10 +4,12 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
 
 
-@patch("app.services.summarization.gemini_service.generate_structured_response")
-def test_generate_summary(mock_gemini, client: TestClient, auth_headers: dict):
-    """Test generating a document summary."""
-    mock_gemini.return_value = """# Paper Title: Test Paper
+@pytest.fixture
+def mock_gemini():
+    """Create a mock gemini service."""
+    mock = MagicMock()
+    mock.generate_response = MagicMock(return_value="Test response")
+    mock.generate_structured_response = MagicMock(return_value="""# Paper Title: Test Paper
 
 ## Research Problem
 This paper addresses the problem of test.
@@ -34,13 +36,31 @@ All tests passed.
 Limited test coverage.
 
 ## Conclusion
-Testing is important."""
+Testing is important.""")
+    return mock
+
+
+@patch("app.services.summarization._get_gemini_service")
+def test_generate_summary(mock_get_gemini, client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
+    """Test generating a document summary."""
+    # Create a test document
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document = Document(
+        user_id=test_user.id,
+        filename="test.pdf",
+        file_path="/fake/path/test.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    doc_id = document.id
     
-    # First create a document
-    pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n0\n%%EOF"
-    files = {"file": ("test.pdf", io.BytesIO(pdf_content), "application/pdf")}
-    upload_resp = client.post("/api/v1/documents/upload", files=files, headers=auth_headers)
-    doc_id = upload_resp.json()["id"]
+    # Mock Gemini service
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post(f"/api/v1/summaries/{doc_id}", headers=auth_headers)
     assert response.status_code == 201
@@ -50,11 +70,10 @@ Testing is important."""
     assert "Paper Title" in data["content"]
 
 
-@patch("app.services.summarization.gemini_service.generate_structured_response")
-def test_get_existing_summary(mock_gemini, client: TestClient, auth_headers: dict):
+@patch("app.services.summarization._get_gemini_service")
+def test_get_existing_summary(mock_get_gemini, client: TestClient, auth_headers: dict, mock_gemini):
     """Test getting an existing summary."""
-    # This would require a document with existing summary
-    # For now just test the endpoint structure
+    mock_get_gemini.return_value = mock_gemini
     response = client.get("/api/v1/summaries/99999", headers=auth_headers)
     assert response.status_code == 404
 

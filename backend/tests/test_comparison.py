@@ -1,13 +1,15 @@
 import pytest
 import io
 from fastapi.testclient import TestClient
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 
-@patch("app.services.comparison.gemini_service.generate_structured_response")
-def test_compare_documents(mock_gemini, client: TestClient, auth_headers: dict):
-    """Test comparing multiple documents."""
-    mock_gemini.return_value = """1. **Research Objectives & Problem Statements**
+@pytest.fixture
+def mock_gemini():
+    """Create a mock gemini service."""
+    mock = MagicMock()
+    mock.generate_response = MagicMock(return_value="Test response")
+    mock.generate_structured_response = MagicMock(return_value="""1. **Research Objectives & Problem Statements**
 Paper 1 focuses on X, Paper 2 focuses on Y.
 
 2. **Methodologies**
@@ -17,18 +19,42 @@ Paper 1 uses method A, Paper 2 uses method B.
 Both use machine learning.
 
 4. **Differences**
-Different datasets."""
+Different datasets.""")
+    return mock
 
-    # Create two documents
-    pdf_content = b"%PDF-1.4 minimal pdf"
-    files1 = {"file": ("test1.pdf", io.BytesIO(pdf_content), "application/pdf")}
-    files2 = {"file": ("test2.pdf", io.BytesIO(pdf_content), "application/pdf")}
+
+@patch("app.services.comparison._get_gemini_service")
+def test_compare_documents(mock_get_gemini, client: TestClient, auth_headers: dict, test_user, db_session, mock_gemini):
+    """Test comparing multiple documents."""
+    # Create two test documents
+    from app.database.models import Document, DocumentType, DocumentStatus
+    document1 = Document(
+        user_id=test_user.id,
+        filename="test1.pdf",
+        file_path="/fake/path/test1.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    document2 = Document(
+        user_id=test_user.id,
+        filename="test2.pdf",
+        file_path="/fake/path/test2.pdf",
+        document_type=DocumentType.PDF,
+        status=DocumentStatus.COMPLETED,
+        page_count=1,
+        file_size=100
+    )
+    db_session.add_all([document1, document2])
+    db_session.commit()
+    db_session.refresh(document1)
+    db_session.refresh(document2)
+    doc_id_1 = document1.id
+    doc_id_2 = document2.id
     
-    resp1 = client.post("/api/v1/documents/upload", files=files1, headers=auth_headers)
-    resp2 = client.post("/api/v1/documents/upload", files=files2, headers=auth_headers)
-    
-    doc_id_1 = resp1.json()["id"]
-    doc_id_2 = resp2.json()["id"]
+    # Mock Gemini service
+    mock_get_gemini.return_value = mock_gemini
     
     response = client.post("/api/v1/comparison/", headers=auth_headers, json={
         "document_ids": [doc_id_1, doc_id_2]
