@@ -4,6 +4,21 @@ from datetime import datetime
 from app.database.models import DocumentType, DocumentStatus
 
 
+class MultipleUploadItem(BaseModel):
+    filename: str
+    success: bool
+    document_id: Optional[int] = None
+    status: Optional[str] = None
+    error: Optional[str] = None
+
+
+class MultipleUploadResponse(BaseModel):
+    total_files: int
+    successful_uploads: int
+    failed_uploads: int
+    results: List[MultipleUploadItem]
+
+
 class DocumentResponse(BaseModel):
     id: int
     filename: str

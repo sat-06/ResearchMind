@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = Field(default="", validation_alias="GEMINI_API_KEY")
     GEMINI_MODEL: str = Field(default="gemini-1.5-flash", validation_alias="GEMINI_MODEL")
 
+    CORS_ORIGINS: str = Field(
+    default="http://localhost:3000,http://127.0.0.1:3000",
+    validation_alias="CORS_ORIGINS"
+    )
+
     # JWT Authentication
     SECRET_KEY: str = Field(default="your-super-secret-key-change-in-production-min-32-chars", validation_alias="SECRET_KEY")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
